@@ -59,7 +59,7 @@ execution](https://github.com/saleyn/gen_timed_server)
 
 # Python Open Source Work
 
-- [Glazer - fastest JSON validator for Python](https://github.com/saleyn/glazer) |
+- [Glazer - fastest JSON validator for Python](https://glazer.readthedocs.io/en/latest) |
   [Source Code](https://github.com/saleyn/glazer/tree/main/py#glazer-for-python)
   
 # C# Open Source Work
