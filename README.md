@@ -57,6 +57,11 @@ execution](https://github.com/saleyn/gen_timed_server)
 - [Erlang C++ interface](https://github.com/saleyn/eixx)
 - [Utxx library for low-latency computing and networking](https://github.com/saleyn/utxx)
 
+# Python Open Source Work
+
+- [Glazer - fastest JSON validator for Python](https://github.com/saleyn/glazer) |
+  [Source Code](https://github.com/saleyn/glazer/tree/main/py#glazer-for-python)
+  
 # C# Open Source Work
 - [ZedGraph Charting Library](https://github.com/saleyn/ZedGraph)
 - [NFX Unistack Framework](https://github.com/saleyn/nfx)
