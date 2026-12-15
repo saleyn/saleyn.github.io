@@ -1,4 +1,10 @@
-# Building Real-Time Financial Telemetry at Scale: An Architecture That Doesn't Interfere with Payments
+---
+layout: post
+title: "Building Real-Time Financial Telemetry at Scale: An Architecture That Doesn't Interfere with Payments"
+date: 2026-12-15
+tags: [telemetry, real-time, kafka, druid, flink, risingwave, financial, architecture, scalable]
+---
+![Real-time Financial Telemetry]({{ '/assets/real-time-telemetry-banner.jpg' | relative_url }})
 
 A few years ago, while consulting for a financial services client, I ran into a
 problem that comes up fairly often in large distributed systems: how do you get
