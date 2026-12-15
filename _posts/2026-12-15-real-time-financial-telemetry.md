@@ -100,7 +100,6 @@ The event schema is the foundation of the system. It should be compact,
 versioned, and explicit about units and semantics.
 
 For example:
-
 ```json
 {
   "schema_vsn":     1,
@@ -118,7 +117,6 @@ For example:
   }
 }
 ```
-
 A few details are worth calling out:
 
 - **Use a stable event identifier.** It gives downstream consumers a way to
@@ -219,7 +217,6 @@ maintains state as events arrive and exposes the results through SQL.
 
 For example, a one-second aggregation by merchant and event type might look
 conceptually like this:
-
 ```sql
 CREATE MATERIALIZED VIEW merchant_event_rates AS
 SELECT
@@ -237,7 +234,6 @@ GROUP BY
     event_type,
     window_start;
 ```
-
 This is illustrative SQL. Exact window-function syntax, source definitions,
 timestamp handling, and supported features should be checked against the
 deployed RisingWave version.
@@ -257,7 +253,6 @@ volume, as well as the difference between them.
 
 A stream processor can maintain keyed state and join related event streams. A
 conceptual SQL pattern is:
-
 ```sql
 SELECT
     a.merchant_id,
@@ -271,7 +266,6 @@ JOIN settlements    AS s
  AND s.event_time    >= a.event_time
  AND s.event_time    <= a.event_time + INTERVAL '24' HOUR;
 ```
-
 This illustrates the business relationship, not a complete production query. In
 an actual implementation, the join's time semantics, state retention, late-event
 behavior, and handling of multiple matching events must be defined explicitly.
