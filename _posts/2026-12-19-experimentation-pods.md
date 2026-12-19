@@ -86,6 +86,7 @@ This is the part that took me the longest to get right, so I will be specific. H
 
 Here is the helper I use. It reads globals first, then walks every other YAML file and flattens the experiments:
 
+{% raw %}
 ```yaml
 {{- define "experiment.loadAll" -}}
 {{- $root := . -}}
@@ -107,6 +108,7 @@ Here is the helper I use. It reads globals first, then walks every other YAML fi
 {{- toYaml $all -}}
 {{- end -}}
 ```
+{% endraw %}
 
 A few things are worth flagging, because I have been bitten by all of them at various points.
 
@@ -129,6 +131,7 @@ ghcr.io/your-org/your-app:feature-checkout-v2
 
 The helper:
 
+{% raw %}
 ```yaml
 {{- define "experiment.image" -}}
 {{- $registry := .experiment.registry | default .root.Values.registry -}}
@@ -137,12 +140,15 @@ The helper:
 {{- printf "%s:%s" $registry $tag -}}
 {{- end -}}
 ```
+{% endraw %}
 
 And in the template:
 
+{% raw %}
 ```yaml
 image: {{ .image | default (include "experiment.image" (dict "root" $ "experiment" .)) }}
 ```
+{% endraw %}
 
 The `default` matters. If someone sets an explicit `image` in the spec, that wins. I use that for pinning a commit SHA when I want reproducibility, because the branch tag moves and the SHA tag does not. My CI builds both.
 
@@ -157,6 +163,7 @@ The idea is simple. The chart takes a `clusterName` value. Each experiment has a
 
 The filtering is just:
 
+{% raw %}
 ```yaml
 {{- range $exp := (include "experiment.loadAll" . | fromYamlArray) }}
 {{- $targets := $exp.clusters | default list }}
@@ -164,6 +171,7 @@ The filtering is just:
 {{- if and $exp.enabled $matches }}
 ...
 ```
+{% endraw %}
 
 One warning. Cluster names have to match exactly. If you type `staging-eu` in the spec and your values file says `staging-eu-1`, the experiment just does not render and you get no error. I have spent an hour looking for a Deployment that was never going to exist, and I would like to spare you that particular joy. Now I have a CI check that validates every cluster name in every spec against a known list. You should too. Same goes for duplicate experiment names across files, which produce duplicate Deployments and a Helm error that is not very helpful.
 
@@ -193,6 +201,7 @@ experiments:
 
 The template renders a ConfigMap with the experiment's name, gated by the same condition as the Deployment:
 
+{% raw %}
 ```yaml
 {{- if and $exp.enabled $matches }}
 {{- if $exp.configMap }}
@@ -211,6 +220,7 @@ data:
 ---
 {{- end }}
 ```
+{% endraw %}
 
 And the Deployment mounts it. There are two patterns here, and the choice depends on whether the experiment ConfigMap is meant to **replace** the default or **add to** it.
 
@@ -268,6 +278,7 @@ This is the manual canary. Experiment pods get their own Service, and a canary I
 
 Here is what the split-mode resources look like, gated together with the Deployment:
 
+{% raw %}
 ```yaml
 {{- if and $exp.enabled $matches }}
 {{- $traffic := $exp.traffic | default "none" }}
@@ -312,6 +323,7 @@ spec:
 {{- end }}
 {{- end }}
 ```
+{% endraw %}
 
 A thing I learned the hard way: most ingress controllers only support one canary Ingress per host. If you have two experiments in `split` mode on the same host, they fight, and the behavior is not obvious. So either allow one split experiment per host at a time, or give each one a `host` field and its own hostname. I usually just allow one. If you have a service mesh, the equivalent is a VirtualService or HTTPRoute with weighted splits, and the same template shape applies, just a different resource.
 
