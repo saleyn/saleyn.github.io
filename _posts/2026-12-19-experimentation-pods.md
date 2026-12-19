@@ -41,10 +41,27 @@ The production Deployment is not touched. The production Service does not select
 the experiment pods, so no user traffic reaches them unless you explicitly want
 it to.
 
+Once it is running, the experiment pods sit alongside the production pods in the
+same namespace. The only difference is labels, which is what makes them easy to
+find and filter:
+
+```
+$ kubectl get pods -l app.kubernetes.io/name=my-app -L experiment-name
+NAME                              READY   STATUS    RESTARTS   AGE      EXPERIMENT-NAME
+my-app-5c6d7b9f8-4hjzt            1/1     Running   0          2d4h
+my-app-5c6d7b9f8-w9rqn            1/1     Running   0          2d4h
+experiment-feature-payment-b2kxr  1/1     Running   0          3h12m    feature-payment-retry
+experiment-feature-payment-m7pvq  1/1     Running   0          3h12m    feature-payment-retry
+```
+
+The production pods have empty `EXPERIMENT-NAME` columns. The two experiment
+pods come from a Deployment named `experiment-feature-payment` and carry the
+labels the Service and cleanup logic rely on.
+
 That is the whole idea. Everything else in this article is detail about how to
 make that second Deployment easy to declare, easy to find, and easy to remove.
 And also, as we will see later, easy to delete when someone forgets about it for
-six months. (There is always someone. Sometimes it is me.)
+six months. (Oh, there is always someone. Sometimes it is me.)
 
 ![Experiments Deployments]({{ '/assets/experiment-pods.jpg' | relative_url }})
 
@@ -666,6 +683,18 @@ persistent volumes, make sure the experiment uses its own volume claim templates
 or a StorageClass that provisions per-pod volumes. Do not point an experiment at
 the production PersistentVolumeClaim. That defeats the whole point, and you will
 have a bad week.
+
+Here is what that looks like for a StatefulSet. The production pods keep their
+names, and the experiment StatefulSet gets its own ordinal pods:
+
+```
+$ kubectl get pods -l app.kubernetes.io/name=my-app -L experiment-name
+NAME                     READY   STATUS    RESTARTS   AGE      EXPERIMENT-NAME
+my-app-state-0           1/1     Running   0          9d
+my-app-state-1           1/1     Running   0          9d
+experiment-myfeature-0   1/1     Running   0          47m      myfeature
+experiment-myfeature-1   1/1     Running   0          47m      myfeature
+```
 
 Cleanup is the same declarative reconcile, though PVCs created by a StatefulSet
 may be retained depending on the reclaim policy, so look at that when you design
