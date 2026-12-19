@@ -1,8 +1,9 @@
 ---
 layout: post
 title: "Building Real-Time Financial Telemetry at Scale: An Architecture That Doesn't Interfere with Payments"
-date: 2026-12-15
-tags: [telemetry, real-time, kafka, druid, flink, risingwave, financial, architecture, scalable]
+date: 2026-10-15
+description: "An architecture for real-time financial telemetry at scale that adds no dependencies to payment processing paths."
+tags: [telemetry, real-time-analytics, financial-services, apache-kafka, apache-flink, apache-druid, risingwave, distributed-systems, financial]
 ---
 ![Real-time Financial Telemetry]({{ '/assets/real-time-telemetry-banner.jpg' | relative_url }})
 

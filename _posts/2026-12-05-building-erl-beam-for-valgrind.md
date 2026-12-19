@@ -2,7 +2,8 @@
 layout: post
 title: "Building Erlang VM with valgrind support"
 date: 2026-12-05
-tags: [erlang, elixir, beam, otp, valgrind, callgrind]
+description: "How to build the Erlang/OTP VM with valgrind support so BEAM can be profiled with callgrind."
+tags: [erlang, elixir, beam, otp, valgrind, callgrind, profiling]
 ---
 
 If you try to run valgrind on the BEAM VM (`beam.smp`) you would likely get

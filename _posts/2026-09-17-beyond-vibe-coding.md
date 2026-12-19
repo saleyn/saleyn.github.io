@@ -1,9 +1,10 @@
 ---
 layout: post
-title: "Beyond Vibe Coding: Spec-Driven AI Frameworks for Tech Debt"
+title: "From Vibe Coding to Spec-Driven AI: Making AI Agents Reliable for Real Engineering"
 author: Serge Aleynikov
 date: 2026-09-17
-tags: [ai, bmad, speckit, openspec, opengap, erlang, elixir, programming-languages]
+description: "How to make AI coding agents reliable for real engineering with spec-driven development instead of vibe coding."
+tags: [ai, ai-agents, vibe-coding, spec-driven-development, software-engineering, openspec, speckit]
 ---
 ![Beyond Vibe Coding]({{ '/assets/beyond-vibe-coding.jpg' | relative_url }})
 

@@ -1,8 +1,9 @@
 ---
 layout: post
-title: "Catch It Before Production Does: Experiment Pods in Kubernetes"
+title: "How to Test Risky Feature Branches in Production Without Breaking Everything"
 date: 2026-12-19
-tags: [kubernetes, deployment, experiments, experimentation, pod, argo, rollouts, blast, radius]
+description: "How to test risky feature branches in production with experiment pods, limiting the blast radius of untested changes."
+tags: [kubernetes, deployment, canary-deployment, argo-rollouts, blast-radius, release-engineering, testing-in-production, risk-management, experimentation]
 ---
 ![Experiment Pods in Kubernetes]({{ '/assets/experiment-pods-banner.jpg' | relative_url }})
 

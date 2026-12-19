@@ -1,8 +1,9 @@
 ---
 layout: post
-title: "Go's Modern Label Is a Misnomer"
+title: "Go in 2026: What Modern Software Engineering Actually Requires?"
 date: 2026-08-30
-tags: [go, erlang, rust, elixir, programming-languages]
+description: "Why calling Go a modern programming language misses what modern software engineering now requires."
+tags: [golang, programming-languages, software-engineering, rust, elixir, erlang]
 ---
 ![The Go Phenomenon Banner]({{ '/assets/go-modern-misnomer-banner.jpg' | relative_url }})
 
