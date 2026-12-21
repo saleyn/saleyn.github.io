@@ -2,8 +2,8 @@
 layout: post
 title: "How to Test Risky Feature Branches in Production Without Breaking Everything"
 date: 2026-12-19
-description: "How to test risky feature branches in production with experiment pods, limiting the blast radius of untested changes."
-tags: [kubernetes, deployment, canary-deployment, argo-rollouts, blast-radius, release-engineering, testing-in-production, risk-management, experimentation]
+description: "How to test risky feature branches in production with experiment pods, limiting the blast radius of untested changes, and Expo, an open-source Kubernetes controller that automates the pattern."
+tags: [kubernetes, kubernetes-operator, deployment, canary-deployment, argo-rollouts, blast-radius, release-engineering, testing-in-production, risk-management, experimentation, open-source]
 ---
 ![Experiment Pods in Kubernetes]({{ '/assets/experiment-pods-banner.jpg' | relative_url }})
 
@@ -20,10 +20,14 @@ surface.
 
 I have watched this happen at more than one company, and I have been the person
 merging the branch more than once. It is a humbling experience, and it is the
-reason I started using the approach described here. It is not clever, it is not
-a product, and it has saved me from more than a few bad afternoons. The version
-below is the one that has held up in practice across multiple teams and
-clusters.
+reason I started using the approach described here. It is not clever, and it
+started life as Helm templates rather than a product. It has saved me from more
+than a few bad afternoons. The version below is the one that has held up in
+practice across multiple teams and clusters.
+
+Since that first version, I have turned the pattern into a Kubernetes controller
+called `Expo`, and then published it as a generic open-source component. The
+last section covers that.
 
 Let me walk through it.
 
@@ -710,6 +714,54 @@ behave differently than a request routed to a stateless experiment pod. That is
 worth thinking about before turning on `split` for a StatefulSet experiment.
 `none` mode is almost always the right starting point for stateful workloads.
 
+## From Helm templates to a controller
+
+Everything above works with plain Helm, and it is still a good way to start. But
+it has one weakness that better templates do not fix: nothing happens until
+someone runs `helm upgrade`. An experiment that should have expired last month
+keeps running. A disable that never reached the pipeline keeps running. A
+cluster name with a typo quietly renders nothing. The chart describes the
+desired state, but it cannot keep enforcing it.
+
+That gap is what Kubernetes controllers are for, so I wrote one.
+[Expo](https://github.com/saleyn/expo) adds an `Experiment` custom resource, and
+its fields are the ones this article has been describing: a branch, a replica
+count, a traffic mode, a per-experiment ConfigMap, and a cluster target. What
+changes is how they are handled:
+
+- **Traffic is a patch, not a commit.** Moving the dial is one command:
+  `kubectl patch experiment feature-checkout-v2 -p '{"spec":{"trafficPercent":25}}'`.
+  The controller reconciles the change without a pipeline run.
+- **Expiry is built in.** A `ttl: "7d"` field disables the experiment when it
+  runs out, so cleanup no longer depends on the pipeline or on someone
+  remembering.
+- **Problems show up in status.** Conditions such as `ConfigValid` and
+  `TrafficRouted` appear in `kubectl describe`, so a bad cluster target or
+  configuration is reported instead of silently producing nothing.
+- **Git branches can drive it.** A webhook server handles branch events from
+  GitHub, GitLab, and Gitea.
+
+Nothing in Expo is tied to one application. It needs a branch, an image
+convention, and a replica count, and it does not care what language the app is
+written in. So I made it generic and published it as open source under the
+Apache 2.0 license at [github.com/saleyn/expo](https://github.com/saleyn/expo).
+
+Deploying it is three steps. Build and push the controller image, install the
+CRD and the controller, then apply an experiment:
+
+```bash
+kubectl apply -f config/crd/bases/expo.aleynikov.org_experiments.yaml
+make docker-build docker-push IMG=<some-registry>/expo:tag
+make deploy IMG=<some-registry>/expo:tag
+kubectl apply -f experiment.yaml
+```
+
+The RBAC manifests need cluster-admin privileges to install, which is the one
+step I would not wave through on a shared cluster. Expo does not replace Argo
+Rollouts, and it does not do metric analysis. What it does is keep the parallel,
+human-watched experiments from turning into the garage full of boxes described
+in the cleanup section, without relying on anyone to remember the cleanup.
+
 ## A few closing thoughts
 
 The reasons I keep coming back to this pattern are not really about Kubernetes.
@@ -729,7 +781,9 @@ If you try this and something does not work, the first thing I would check is
 the gating condition. Almost every problem I have had with this setup has been a
 resource that was not inside the same `if` block as its Deployment. The second
 thing I would check is cluster name typos. The third is whether your pipeline
-actually ran `helm upgrade`.
+actually ran `helm upgrade`. If you would rather not depend on that pipeline at
+all, the controller version of this pattern is at
+[github.com/saleyn/expo](https://github.com/saleyn/expo).
 
 Good luck out there. May your traffic patterns be boring and your experiments be
 dark.
