@@ -762,6 +762,164 @@ Rollouts, and it does not do metric analysis. What it does is keep the parallel,
 human-watched experiments from turning into the garage full of boxes described
 in the cleanup section, without relying on anyone to remember the cleanup.
 
+## Dual-Mode Experiments: Synced and Dynamic
+
+Expo's real strength emerges when you realize you do not have to choose between
+the two models. The controller supports a **dual-mode design** that lets synced
+and dynamic experiments coexist in the same cluster without conflict, and both
+modes are driven by the same experiment spec file. Developers stay in control of
+the spec; the difference is only how it gets deployed.
+
+**Synced mode** keeps the Helm-and-Argo-CD approach intact. Teams write
+experiment specs in a Git repository—the same `experiments/globals.yaml` and
+spec files described earlier in this article. A GitOps tool like ArgoCD, Flux,
+or Kargo renders the Helm chart from those specs, and plain Kubernetes resources
+(Deployments, Services, Ingresses) land in the cluster. No Experiment CRs are
+created. The GitOps tool owns the lifecycle entirely. These resources carry the
+label `app.kubernetes.io/managed-by: gitops` and use the naming convention
+`experiment-syn-{name}` to signal that GitOps is in control.
+
+**Dynamic mode** uses the same experiment specs, but deploys them differently.
+Instead of keeping them in Git and rendering them through Helm, teams apply
+Experiment CRs directly to the cluster. The CR spec mirrors the fields from the
+experiment config file—branch, replica count, traffic mode, ConfigMap, cluster
+target. The Expo controller creates and manages the underlying resources, and
+changes reconcile in seconds. The TTL field, the live traffic dial, and webhook
+integration work here. These resources carry the label
+`app.kubernetes.io/managed-by: expo` and use the naming convention
+`experiment-dyn-{name}` to signal that Expo is in control.
+
+The key design decision is that the two modes fork at the Helm template layer.
+The chart does not create an Experiment CR in synced mode; it creates raw
+Kubernetes resources. In dynamic mode, something outside the chart creates the
+CR, and Expo handles it. This prevents the ownership conflicts that arise when
+two entities try to manage the same resource. A GitOps tool will not interfere
+with a resource created by Expo, and Expo will not touch a resource created by
+GitOps. The developer writes the same spec file in both cases; the enforcement
+model is what changes.
+
+What this means in practice: for teams running a mix of long-lived,
+rarely-changed experiments alongside short-lived, hand-dialed ones, you can keep
+the Git-driven ones in Helm and ArgoCD (audit trail, slow dial, stable), and
+spin up fast, auto-expiring dynamic ones for the manual canaries without leaving
+either behind or sacrificing one model's benefits for the other's. The same
+cluster, the same Expo installation, both modes live together with distinct
+naming conventions and ownership labels making it clear who manages what.
+
+## Expo versus Helm and Argo CD
+
+Before coming up with the idea of the Expo project, I asked myself why anyone
+would bother with a controller at all, when they could keep the specs in Git and
+let Argo CD sync them. It is a fair question, and it deserves a careful answer,
+because we've been running the Helm-and-Argo-CD version at work for a good while
+before I wrote the controller, and I did not write it merely because I was
+bored.
+
+The honest framing is that these are not two implementations of the same thing
+but using two different enforcement models, which gives Expo an opportunity to
+be used in more agile environments, the area which Argo CD doesn't address.
+
+Helm with Argo CD is a sync loop against Git. The desired state is whatever the
+last commit rendered, and Argo CD reconciles the cluster toward it. That is a
+genuinely good model, and for most of what a platform does it is the model I
+want. But Git itself does not change. Nothing moves the desired state unless a
+human commits.
+
+Expo is a control loop. The controller watches the `Experiment` resources and
+the pods they own, and it re-reconciles on its own schedule. It can change the
+desired state without anyone touching Git. Almost every difference I am about to
+describe falls out of that one sentence, so it is worth holding onto.
+
+### What the controller does that Git cannot
+
+The clearest case is expiry. An experiment with `ttl: "7d"` disables itself when
+the clock runs out, because the controller re-queues itself and checks. Git has
+no clock. To get the same behavior with Argo CD you need something outside Git
+to edit Git on a schedule, or a second janitor controller, and now you are
+maintaining the thing that was supposed to save you maintenance. The garage full
+of boxes is solved structurally by Expo and only procedurally by GitOps, which
+is to say it is solved by Expo and solved by a calendar reminder by GitOps. I
+know which one of those I trust at 2am.
+
+The traffic dial is the other one. Moving it with Expo is a single patch that
+reconciles in seconds. In the Git model, nudging `trafficPercent` from 10 to 25
+is a commit, a push, a review, and a sync cycle, and Argo CD polls on its own
+interval by default. That round trip is fine for a release. It is the wrong
+ergonomics for a human sitting in front of a dashboard trying to decide whether
+the branch is safe, which is exactly the person this whole pattern is built for.
+
+A few smaller things follow from the controller actually understanding what an
+experiment is. The CRD validates fields at admission time, so a `traffic` value
+that is not `none`, `split`, or `all`, or a `trafficPercent` outside 0 to 100,
+gets rejected by `kubectl apply` instead of silently rendering nothing. The
+silent-non-render failures I complained about earlier in the Helm section — the
+cluster-name typo, the duplicate experiment name, the ungated Ingress — are
+largely the class of bug a typed resource and a controller remove by
+construction. And the status is real: `kubectl describe` shows conditions the
+controller observed, pod readiness, and the traffic actually being served, not
+Argo CD's "Synced and Healthy," which only ever means the cluster matches Git,
+not that the experiment is doing anything useful.
+
+### What Git and Argo CD do better
+
+I want to be as fair here as I was with Argo Rollouts, because the controller is
+not a free win.
+
+Git gives you an audit trail, and that is not a small thing. Every state change
+is a commit: who, when, why, diffable, and revertable. Expo's fast traffic dial
+is a `kubectl patch`, which is an imperative mutation with no durable record of
+who set the branch to 90 percent at 2 AM unless you are separately shipping your
+API audit logs somewhere. The thing that makes Expo pleasant to operate is the
+same thing that makes it harder to govern. For a regulated environment that
+trade is often decided before the conversation starts.
+
+The controller is also a new privileged component you now own. It wants
+cluster-admin to install, it is a Deployment you have to monitor and upgrade,
+and if it is down your TTLs do not fire and your patches do not reconcile. Helm
+is a client-side tool with no cluster footprint at all, and Argo CD is one
+shared platform component you very likely already run. Expo adds operational
+surface area and a single point of failure for the one job it was brought in to
+do.
+
+Then there is maturity and generality. Helm and Argo CD are graduated,
+battle-tested, and understood by everyone you will hire. Expo is a young project
+with one maintainer and a v1 API, and betting a production-safety workflow on it
+means owning that risk. And the Helm chart renders arbitrary Kubernetes objects,
+so adding a NetworkPolicy or a ServiceMonitor or an HPA to an experiment is just
+more YAML. Expo models the fields its CRD knows about, and anything outside that
+schema you cannot express without changing the controller. GitOps is open-ended.
+A CRD is a fixed contract. Both of those sentences are true at the same time,
+and which one you read as the advantage depends on the day.
+
+### The trap of running both
+
+This is the one I would attach a warning label to, because it is easy to walk
+into. If you let Argo CD manage your `Experiment` resources out of Git, and then
+you reach for the fast `kubectl patch` to move the dial, you have created drift.
+Argo CD will either flag the resource as out of sync or, if you have self-heal
+turned on, quietly revert your change within its next cycle and undo the canary
+adjustment you were in the middle of watching. The two models fight over who
+owns the spec, and the fight is silent until it is confusing. Pick one owner per
+field. Either experiments live in Git and you give up the fast dial, or they are
+imperative and you give up the audit trail. You do not get both for free, and
+pretending you do is how you end up debugging a traffic weight that keeps
+resetting itself.
+
+### How I actually choose
+
+The controller earns its keep in exactly two places, and I try to be disciplined
+about naming them: autonomous enforcement that depends on a clock or an event
+rather than a commit — TTL, webhook-driven disable on merge, continuous status —
+and the frictionless live dial for a human running a manual canary. If my
+experiment workflow needs neither of those, if the experiments are long-lived,
+the dial is touched rarely, and I value the paper trail, then Helm and Argo CD
+are the lower-risk choice.
+
+The more the workflow looks like "spin up a short-lived branch experiment,
+babysit the dial for an hour, let it expire on its own," the more the controller
+pays for itself. That is the manual-canary scenario this whole article is built
+around, which is not a coincidence. It is why I wrote it.
+
 ## A few closing thoughts
 
 The reasons I keep coming back to this pattern are not really about Kubernetes.
